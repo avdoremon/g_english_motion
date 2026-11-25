@@ -37,7 +37,8 @@ class TagModesTest(unittest.TestCase):
         d = os.path.join(self.root, os.path.dirname(name))
         os.makedirs(d, exist_ok=True)
         p = os.path.join(self.root, name)
-        with open(p, 'w', encoding='utf-8') as f:
+        # newline='' keeps LF on Windows; the tool rejects CRLF as non-canonical.
+        with open(p, 'w', encoding='utf-8', newline='') as f:
             f.write(json.dumps(data, indent=2, ensure_ascii=False) + '\n')
         return p
 

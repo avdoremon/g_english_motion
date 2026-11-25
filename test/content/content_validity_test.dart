@@ -200,6 +200,9 @@ void main() {
       if (img == null) continue;
       final data = await rootBundle.load('assets/images/$img');
       expect(data.lengthInBytes, greaterThan(0), reason: img);
+      // Yield to the event loop: hundreds of back-to-back loads otherwise
+      // nest deeper each time and overflow the test shell's stack on Windows.
+      await Future<void>.delayed(Duration.zero);
     }
   });
 

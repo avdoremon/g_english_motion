@@ -43,9 +43,12 @@ void main() {
   // Allow-list (documented):
   //  - theme/app_theme.dart: the single source of tokens.
   //  - *_painter.dart: CustomPainters (mascot art) carry their own palette.
+  // Paths are compared with `/` so the allow-list also matches on Windows.
+  bool isTheme(String path) =>
+      path.replaceAll('\\', '/').endsWith('theme/app_theme.dart');
   bool allowedForColor(String path) =>
-      path.endsWith('theme/app_theme.dart') || path.endsWith('_painter.dart');
-  bool allowedForFontSize(String path) => path.endsWith('theme/app_theme.dart');
+      isTheme(path) || path.endsWith('_painter.dart');
+  bool allowedForFontSize(String path) => isTheme(path);
 
   final files = <File>[
     ...Directory('lib/ui')
