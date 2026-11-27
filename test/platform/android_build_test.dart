@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +21,24 @@ void main() {
       }
     }
     return out;
+  }
+
+  /// Files tracked by git. Fails the test when git fails: an empty list would
+  /// let the keystore guard pass without having checked anything.
+  List<String> gitTrackedFiles([List<String> gitOptions = const []]) {
+    // -z: without it git quotes non-ASCII paths and `endsWith` misses them.
+    final result = Process.runSync('git', [
+      ...gitOptions,
+      'ls-files',
+      '-z',
+    ], stdoutEncoding: utf8);
+    if (result.exitCode != 0) {
+      fail('git ls-files exited ${result.exitCode}: ${result.stderr}');
+    }
+    return (result.stdout as String)
+        .split('\u0000')
+        .where((f) => f.isNotEmpty)
+        .toList();
   }
 
   final app = read('android/app/build.gradle.kts');
@@ -142,17 +161,35 @@ void main() {
       expect(ignore, contains('*.keystore'));
     });
 
-    test('no keystore is tracked and no password literal is in the build', () {
-      final tracked = Process.runSync('git', ['ls-files']).stdout as String;
+    test('the tracked file list fails loudly when git fails', () {
       expect(
-        tracked
-            .split('\n')
-            .where(
-              (f) =>
-                  f.endsWith('.jks') ||
-                  f.endsWith('.keystore') ||
-                  f.endsWith('key.properties'),
-            ),
+        () => gitTrackedFiles(['--git-dir=no-such-git-dir']),
+        throwsA(isA<TestFailure>()),
+      );
+    });
+
+    test('the tracked file list keeps non-ASCII paths unquoted', () {
+      final repo = Directory.systemTemp.createTempSync('tracked_files');
+      addTearDown(() => repo.deleteSync(recursive: true));
+      File('${repo.path}/khoá/key.properties').createSync(recursive: true);
+      for (final args in [
+        ['init', '-q'],
+        ['add', '.'],
+      ]) {
+        final r = Process.runSync('git', ['-C', repo.path, ...args]);
+        expect(r.exitCode, 0, reason: '${r.stderr}');
+      }
+      expect(gitTrackedFiles(['-C', repo.path]), ['khoá/key.properties']);
+    });
+
+    test('no keystore is tracked and no password literal is in the build', () {
+      expect(
+        gitTrackedFiles().where(
+          (f) =>
+              f.endsWith('.jks') ||
+              f.endsWith('.keystore') ||
+              f.endsWith('key.properties'),
+        ),
         isEmpty,
       );
       expect(
