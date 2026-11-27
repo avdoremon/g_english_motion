@@ -22,6 +22,16 @@ void main() {
     return out;
   }
 
+  /// Files tracked by git. Fails the test when git fails: an empty list would
+  /// let the keystore guard pass without having checked anything.
+  List<String> gitTrackedFiles([List<String> gitOptions = const []]) {
+    final result = Process.runSync('git', [...gitOptions, 'ls-files']);
+    if (result.exitCode != 0) {
+      fail('git ls-files exited ${result.exitCode}: ${result.stderr}');
+    }
+    return (result.stdout as String).split('\n');
+  }
+
   final app = read('android/app/build.gradle.kts');
   final gradleProps = props('android/gradle.properties');
 
@@ -142,17 +152,21 @@ void main() {
       expect(ignore, contains('*.keystore'));
     });
 
-    test('no keystore is tracked and no password literal is in the build', () {
-      final tracked = Process.runSync('git', ['ls-files']).stdout as String;
+    test('the tracked file list fails loudly when git fails', () {
       expect(
-        tracked
-            .split('\n')
-            .where(
-              (f) =>
-                  f.endsWith('.jks') ||
-                  f.endsWith('.keystore') ||
-                  f.endsWith('key.properties'),
-            ),
+        () => gitTrackedFiles(['--git-dir=no-such-git-dir']),
+        throwsA(isA<TestFailure>()),
+      );
+    });
+
+    test('no keystore is tracked and no password literal is in the build', () {
+      expect(
+        gitTrackedFiles().where(
+          (f) =>
+              f.endsWith('.jks') ||
+              f.endsWith('.keystore') ||
+              f.endsWith('key.properties'),
+        ),
         isEmpty,
       );
       expect(
